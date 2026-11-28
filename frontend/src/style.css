@@ -494,3 +494,15 @@ body.resizing {
 .status-error {
   color: var(--error);
 }
+
+.djs-palette .decoration-heading {
+  padding: 2px 0;
+  color: var(--text);
+  font-size: 11px;
+  text-align: center;
+}
+
+.djs-palette .decoration-entry svg {
+  vertical-align: middle;
+  pointer-events: none;
+}

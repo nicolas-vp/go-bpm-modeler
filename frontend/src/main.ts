@@ -27,6 +27,8 @@ interface Tab {
   path: string;
   editor: Editor;
   dirty: boolean;
+  revision: number;
+  diskOperation?: boolean;
   button: HTMLElement;
 }
 
@@ -146,6 +148,10 @@ function askNewFile(kind: Kind): void {
 
 // --- вкладки ---
 
+function createEditor(path: string): Editor {
+  return kindOf(path) === 'dmn' ? new DmnEditor() : new BpmnEditor();
+}
+
 async function openFile(path: string): Promise<Tab> {
   const opened = tabs.get(path);
   if (opened) {
@@ -154,7 +160,7 @@ async function openFile(path: string): Promise<Tab> {
   }
 
   const xml = await backend.readFile(path);
-  const editor = kindOf(path) === 'dmn' ? new DmnEditor() : new BpmnEditor();
+  const editor = createEditor(path);
   el.editors.append(editor.element);
 
   const button = document.createElement('div');
@@ -170,7 +176,7 @@ async function openFile(path: string): Promise<Tab> {
   button.append(title, close);
   el.tabs.append(button);
 
-  const tab: Tab = { path, editor, dirty: false, button };
+  const tab: Tab = { path, editor, dirty: false, revision: 0, button };
   tabs.set(path, tab);
   button.addEventListener('click', () => activate(tab));
   close.addEventListener('click', (event) => {
@@ -209,6 +215,9 @@ function activate(tab: Tab): void {
 }
 
 function setDirty(tab: Tab, dirty: boolean): void {
+  if (dirty) {
+    tab.revision++;
+  }
   tab.dirty = dirty;
   tab.button.classList.toggle('tab-dirty', dirty);
   if (tab === active) {
@@ -249,15 +258,82 @@ function closeTab(tab: Tab): void {
 
 async function saveActive(): Promise<void> {
   const tab = active;
-  if (!tab) {
+  if (!tab || tab.diskOperation) {
     return;
   }
-  const xml = await tab.editor.save();
-  await backend.writeFile(tab.path, xml);
-  setDirty(tab, false);
-  status(`Сохранён ${tab.path}`);
-  // Могли измениться id процессов и решений - варианты для call activity и business rule task
-  await refreshWorkspaceIndex();
+  tab.diskOperation = true;
+  try {
+    const revision = tab.revision;
+    const xml = await tab.editor.save();
+    await backend.writeFile(tab.path, xml);
+    if (tabs.get(tab.path) === tab && tab.revision === revision) {
+      setDirty(tab, false);
+    }
+    status(`Сохранён ${tab.path}`);
+    // Могли измениться id процессов и решений - варианты для call activity и business rule task
+    await refreshWorkspaceIndex();
+  } finally {
+    tab.diskOperation = false;
+  }
+}
+
+async function reloadActive(): Promise<void> {
+  const tab = active;
+  if (!tab || tab.diskOperation) {
+    return;
+  }
+  tab.diskOperation = true;
+  let candidate: Editor | undefined;
+  try {
+    tab.editor.services()?.get('directEditing', false)?.complete();
+    const revision = tab.revision;
+    if (tab.dirty && !(await backend.confirm(
+      'Несохранённые изменения',
+      `Перезагрузить ${baseName(tab.path)} с диска? Несохранённые изменения будут потеряны.`,
+    ))) {
+      return;
+    }
+    if (tabs.get(tab.path) !== tab) {
+      return;
+    }
+    const xml = await backend.readFile(tab.path);
+    if (tabs.get(tab.path) !== tab) {
+      return;
+    }
+    // Импорт может завершиться ошибкой уже после очистки холста. Сначала открываем файл в отдельном редакторе.
+    candidate = createEditor(tab.path);
+    candidate.element.style.visibility = 'hidden';
+    el.editors.append(candidate.element);
+    const warnings = await candidate.open(xml);
+    if (tabs.get(tab.path) !== tab) {
+      return;
+    }
+    if (tab.revision !== revision) {
+      throw new Error(`${baseName(tab.path)} изменился во время перезагрузки. Повторите попытку.`);
+    }
+
+    const previous = tab.editor;
+    tab.editor = candidate;
+    candidate = undefined;
+    tab.editor.element.hidden = active !== tab;
+    tab.editor.element.style.removeProperty('visibility');
+    tab.editor.onChange(() => setDirty(tab, true));
+    setDirty(tab, false);
+    if (active === tab) {
+      activate(tab);
+    }
+    previous.destroy();
+    previous.element.remove();
+    status(
+      warnings.length ? `Перезагружен с предупреждениями: ${warnings.join('; ')}` : `Перезагружен ${tab.path}`,
+      warnings.length > 0,
+    );
+    await refreshWorkspaceIndex();
+  } finally {
+    candidate?.destroy();
+    candidate?.element.remove();
+    tab.diskOperation = false;
+  }
 }
 
 // --- запуск ---
@@ -268,6 +344,7 @@ const toolbar = new Toolbar(document.getElementById('toolbar')!, {
   chooseWorkspace,
   newFile: askNewFile,
   save: saveActive,
+  reload: reloadActive,
   agent: () => mcpPanel.toggle(),
   error: (err) => status(errorText(err), true),
 });

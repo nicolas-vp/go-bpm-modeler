@@ -8,6 +8,13 @@
   "associations": [],
   "types": [
     {
+      "name": "DecoratedAnnotation",
+      "extends": ["bpmn:TextAnnotation"],
+      "properties": [
+        { "name": "decoration", "type": "String", "isAttr": true }
+      ]
+    },
+    {
       "name": "TaskDefinition",
       "superClass": ["Element"],
       "meta": { "allowedIn": ["bpmn:ServiceTask"] },

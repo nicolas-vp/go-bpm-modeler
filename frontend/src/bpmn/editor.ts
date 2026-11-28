@@ -4,6 +4,7 @@ import { BpmnPropertiesPanelModule, BpmnPropertiesProviderModule } from 'bpmn-js
 import { Editor, Problem, Services, warningMessages } from '../editor';
 import { describeBpmn, describeElement } from './describe';
 import aiTask from './aiTask';
+import decorations from './decorations';
 import gobpm from './gobpm.json';
 import linting, { lintOptions } from './lint';
 import modelingRules from './modelingRules';
@@ -37,6 +38,7 @@ export class BpmnEditor implements Editor {
         restrictions,
         modelingRules,
         aiTask,
+        decorations,
         linting,
         translate,
       ],

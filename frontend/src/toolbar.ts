@@ -1,5 +1,6 @@
 // Панель инструментов: файлы, сохранение, правка, масштаб, цвет. Действия правки вызываются через editorActions
 // активного представления, поэтому кнопки сами становятся недоступны там, где действия нет (таблица решений DMN)
+import { is } from 'bpmn-js/lib/util/ModelUtil';
 import {
   BookOpen,
   Bot,
@@ -8,11 +9,14 @@ import {
   createElement,
   FilePlus,
   FolderOpen,
+  FoldHorizontal,
   Palette,
   Redo2,
+  RotateCw,
   Save,
   Scissors,
   Undo2,
+  UnfoldHorizontal,
   ZoomIn,
   ZoomOut,
   type IconNode,
@@ -29,6 +33,7 @@ export interface ToolbarHandlers {
   chooseWorkspace(): Promise<void> | void;
   newFile(kind: Kind): Promise<void> | void;
   save(): Promise<void> | void;
+  reload(): Promise<void> | void;
   /** Кнопка «AI-агент»: окно MCP-сервера */
   agent(): Promise<void> | void;
   error(err: unknown): void;
@@ -48,6 +53,11 @@ const COLORS: Color[] = [
   { label: 'Зелёный', fill: '#c8e6c9', stroke: '#205022' },
   { label: 'Красный', fill: '#ffcdd2', stroke: '#831311' },
   { label: 'Фиолетовый', fill: '#e1bee7', stroke: '#5b176d' },
+  { label: 'Ярко-жёлтый', fill: '#ffeb3b', stroke: '#624900' },
+  { label: 'Ярко-зелёный', fill: '#a3e635', stroke: '#345109' },
+  { label: 'Ярко-розовый', fill: '#ff72c6', stroke: '#771346' },
+  { label: 'Бирюзовый', fill: '#5eead4', stroke: '#134e4a' },
+  { label: 'Янтарный', fill: '#ffb74d', stroke: '#713b05' },
 ];
 
 // События, после которых меняется доступность кнопок правки
@@ -65,6 +75,34 @@ const selected = (s: Services): any[] => s.get('selection', false)?.get() ?? [];
 const trigger = (action: string, opts?: unknown) => (s: Services) => s.get('editorActions').trigger(action, opts);
 // copy/cut/paste diagram-js; у таблицы решений свои действия с теми же именами, но они требуют строку или колонку
 const hasCopyPaste = (s: Services, action: string) => !!s.get('copyPaste', false) && registered(s, action);
+
+const TASK_WIDTH_STEP = 20;
+const MIN_TASK_WIDTH = 80;
+
+function selectedTask(s: Services) {
+  const selection = selected(s);
+  const [task] = selection;
+  return selection.length === 1 && task.type !== 'label' && is(task, 'bpmn:Task') ? task : undefined;
+}
+
+function taskWidthAction(step: number): EditAction {
+  return {
+    available: (s) => typeof s.get('modeling', false)?.resizeShape === 'function',
+    enabled: (s) => {
+      const task = selectedTask(s);
+      return !!task && (step > 0 || task.width > MIN_TASK_WIDTH);
+    },
+    run: (s) => {
+      const task = selectedTask(s);
+      if (!task) {
+        return;
+      }
+      const { x, y, width, height } = task;
+      const newWidth = step > 0 ? width + step : Math.max(MIN_TASK_WIDTH, width + step);
+      s.get('modeling').resizeShape(task, { x, y, width: newWidth, height });
+    },
+  };
+}
 
 const EDIT_ACTIONS: Record<string, EditAction> = {
   undo: {
@@ -103,6 +141,8 @@ const EDIT_ACTIONS: Record<string, EditAction> = {
     enabled: () => true,
     run: trigger('stepZoom', { value: -1 }),
   },
+  widenTask: taskWidthAction(TASK_WIDTH_STEP),
+  narrowTask: taskWidthAction(-TASK_WIDTH_STEP),
   color: {
     available: (s) => typeof s.get('modeling', false)?.setColor === 'function',
     enabled: (s) => selected(s).length > 0,
@@ -137,7 +177,10 @@ export class Toolbar {
         this.button('new-bpmn', FilePlus, 'Новый BPMN', call(() => handlers.newFile('bpmn')), 'BPMN'),
         this.button('new-dmn', FilePlus, 'Новый DMN', call(() => handlers.newFile('dmn')), 'DMN'),
       ),
-      this.group(this.button('save', Save, `Сохранить (${MOD}S)`, call(handlers.save))),
+      this.group(
+        this.button('save', Save, `Сохранить (${MOD}S)`, call(handlers.save)),
+        this.button('reload', RotateCw, 'Перезагрузить с диска', call(handlers.reload)),
+      ),
       this.group(
         this.editButton('undo', Undo2, `Отменить (${MOD}Z)`),
         this.editButton('redo', Redo2, `Вернуть (${MOD}Shift+Z)`),
@@ -148,6 +191,10 @@ export class Toolbar {
       this.group(
         this.editButton('zoomIn', ZoomIn, `Увеличить (${MOD}+)`),
         this.editButton('zoomOut', ZoomOut, `Уменьшить (${MOD}-)`),
+      ),
+      this.group(
+        this.editButton('widenTask', UnfoldHorizontal, 'Сделать задачу шире'),
+        this.editButton('narrowTask', FoldHorizontal, 'Сделать задачу уже'),
       ),
       this.group(this.button('color', Palette, 'Цвет элемента', () => this.toggleColorMenu())),
       this.colorMenu,
@@ -165,6 +212,7 @@ export class Toolbar {
   /** Подключает панель к редактору активной вкладки; undefined - вкладок нет */
   setEditor(editor: Editor | undefined): void {
     this.editor = editor;
+    this.tool('reload').disabled = !editor;
     if (editor && !this.watchedEditors.has(editor)) {
       this.watchedEditors.add(editor);
       editor.onViewChange(() => {
