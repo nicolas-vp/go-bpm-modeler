@@ -82,8 +82,8 @@ for p in "${ORDER[@]}"; do
 	(( size > 1000000 )) || fail "$file подозрительно мал: $size байт"
 	sum=$(sha256sum "$tmp/$file" | cut -d' ' -f1)
 	echo "$sum  $file" >>"$tmp/SHA256SUMS"
-	files=$(jq -c --arg platform "$p" --arg label "${PLATFORMS[$p]}" --arg file "$file" --argjson size "$size" \
-		--arg sha256 "$sum" '. + [{platform: $platform, label: $label, file: $file, size: $size, sha256: $sha256}]' <<<"$files")
+	files=$(jq -c --arg platform "$p" --arg platform_label "${PLATFORMS[$p]}" --arg file "$file" --argjson size "$size" \
+		--arg sha256 "$sum" '. + [{platform: $platform, label: $platform_label, file: $file, size: $size, sha256: $sha256}]' <<<"$files")
 done
 jq -n --arg channel "$channel" --arg version "$version" --arg commit "$commit" --arg build "$name" \
 	--arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --arg url "$SITE/builds/$name/" \
