@@ -34,6 +34,7 @@ interface Tab {
 
 const tabs = new Map<string, Tab>();
 let active: Tab | undefined;
+let validationEnabled = true;
 
 const el = {
   workspacePath: document.getElementById('workspace-path')!,
@@ -149,7 +150,20 @@ function askNewFile(kind: Kind): void {
 // --- вкладки ---
 
 function createEditor(path: string): Editor {
-  return kindOf(path) === 'dmn' ? new DmnEditor() : new BpmnEditor();
+  return kindOf(path) === 'dmn'
+    ? new DmnEditor(validationEnabled)
+    : new BpmnEditor(validationEnabled, setValidationEnabled);
+}
+
+function setValidationEnabled(enabled: boolean): void {
+  if (validationEnabled === enabled) {
+    return;
+  }
+  validationEnabled = enabled;
+  toolbar.setValidationEnabled(enabled);
+  for (const tab of tabs.values()) {
+    tab.editor.setValidationEnabled(enabled);
+  }
 }
 
 async function openFile(path: string): Promise<Tab> {
@@ -345,9 +359,11 @@ const toolbar = new Toolbar(document.getElementById('toolbar')!, {
   newFile: askNewFile,
   save: saveActive,
   reload: reloadActive,
+  toggleValidation: () => setValidationEnabled(!validationEnabled),
   agent: () => mcpPanel.toggle(),
   error: (err) => status(errorText(err), true),
 });
+toolbar.setValidationEnabled(validationEnabled);
 mcpPanel.attach(toolbar.tool('agent')).catch(() => {});
 
 initSidebarResizer(document.querySelector<HTMLElement>('.sidebar')!, document.getElementById('sidebar-resizer')!, () => {

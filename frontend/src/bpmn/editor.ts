@@ -6,7 +6,7 @@ import { describeBpmn, describeElement } from './describe';
 import aiTask from './aiTask';
 import decorations from './decorations';
 import gobpm from './gobpm.json';
-import linting, { lintOptions } from './lint';
+import linting, { lintConfig } from './lint';
 import modelingRules from './modelingRules';
 import properties from './properties';
 import restrictions from './restrictions';
@@ -18,7 +18,7 @@ export class BpmnEditor implements Editor {
   // Последний результат линтера: bpmn-js-bpmnlint проверяет схему после каждой правки
   private lintIssues: Problem[] = [];
 
-  constructor() {
+  constructor(validationEnabled: boolean, onValidationChange: (enabled: boolean) => void) {
     this.element = document.createElement('div');
     this.element.className = 'editor editor-bpmn';
 
@@ -42,11 +42,20 @@ export class BpmnEditor implements Editor {
         linting,
         translate,
       ],
-      linting: lintOptions,
+      linting: { active: validationEnabled, bpmnlint: lintConfig },
       moddleExtensions: { gobpm },
     };
     this.modeler = new BpmnModeler(options);
+    this.modeler.on('linting.toggle', ({ active }: { active: boolean }) => {
+      if (!active) {
+        this.lintIssues = [];
+      }
+      onValidationChange(active);
+    });
     this.modeler.on('linting.completed', ({ issues }: { issues: Record<string, Array<{ message: string; category: string }>> }) => {
+      if (!this.modeler.get('linting').isActive()) {
+        return;
+      }
       this.lintIssues = Object.entries(issues).flatMap(([id, list]) =>
         list.map((issue) => ({ id, level: issue.category === 'error' ? 'error' : 'warn', message: issue.message }) as Problem),
       );
@@ -74,6 +83,10 @@ export class BpmnEditor implements Editor {
 
   // У BPMN одно представление
   onViewChange(): void {}
+
+  setValidationEnabled(enabled: boolean): void {
+    this.modeler.get('linting').toggle(enabled);
+  }
 
   destroy(): void {
     this.modeler.destroy();

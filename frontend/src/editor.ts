@@ -18,6 +18,7 @@ export interface Editor {
   services(): Services | undefined;
   /** Вызывается, когда сменилось активное представление и services() возвращает другие сервисы */
   onViewChange(listener: () => void): void;
+  setValidationEnabled(enabled: boolean): void;
   destroy(): void;
 
   // Для AI-агента (MCP, см. mcp.ts)

@@ -123,6 +123,15 @@ export default async function (dist) {
     const warnCell = await page.locator('[data-element-id="Bad_c3"]').getAttribute('class');
     check('ячейка с date() - предупреждение', warnCell?.includes('gobpm-dmn-warn'), warnCell);
 
+    const validation = page.getByRole('button', { name: 'Валидация', exact: true });
+    const errorCell = page.locator('[data-element-id="Bad_c1"]');
+    await validation.click();
+    check('отключение валидации DMN убирает счётчик и подсветку', !(await page.locator('.dmn-lint-button').isVisible()) &&
+      !(await errorCell.getAttribute('class'))?.includes('gobpm-dmn-error'));
+    await validation.click();
+    await page.locator('[data-element-id="Bad_c1"].gobpm-dmn-error').waitFor();
+    check('включение валидации DMN восстанавливает счётчик', (await button()) === 'Ошибок: 6, предупреждений: 2');
+
     // Hit policy без PRIORITY и OUTPUT ORDER
     await page.locator('.hit-policy .dms-input-select').click();
     const policies = await page.$$eval('.dms-select-options .option', (els) => els.map((e) => e.textContent.trim()));

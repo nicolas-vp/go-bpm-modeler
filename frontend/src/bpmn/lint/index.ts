@@ -26,6 +26,13 @@ export const lintConfig = {
   },
 };
 
-export const lintOptions = { active: true, bpmnlint: lintConfig };
+// Штатный линтер при выключенных маркерах всё равно запускает проверку.
+class ValidationLinting extends lintingModule.linting[1] {
+  update(): void {
+    if (this.isActive()) {
+      super.update();
+    }
+  }
+}
 
-export default lintingModule;
+export default { ...lintingModule, linting: ['type', ValidationLinting] };

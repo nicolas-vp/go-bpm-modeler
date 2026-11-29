@@ -16,7 +16,7 @@ export class DmnEditor implements Editor {
   private lintButton: HTMLButtonElement;
   private lintList: HTMLElement;
 
-  constructor() {
+  constructor(private validationEnabled: boolean) {
     this.element = document.createElement('div');
     this.element.className = 'editor editor-dmn';
     // Модули - в каждое представление: additionalModules из common dmn-js затирает своим списком
@@ -30,6 +30,7 @@ export class DmnEditor implements Editor {
     // Линтер: счётчик внизу, по щелчку - список проблем
     this.lintButton = document.createElement('button');
     this.lintButton.className = 'dmn-lint-button';
+    this.lintButton.hidden = !validationEnabled;
     this.lintList = document.createElement('ul');
     this.lintList.className = 'dmn-lint-list';
     this.lintList.hidden = true;
@@ -41,7 +42,11 @@ export class DmnEditor implements Editor {
     // У dmn-js у каждого представления свой commandStack: подписываемся на каждое при первом показе
     this.modeler.on('views.changed', () => {
       this.watchActiveViewer();
-      this.lint();
+      if (this.validationEnabled) {
+        this.lint();
+      } else {
+        this.renderMarkers();
+      }
     });
   }
 
@@ -67,6 +72,18 @@ export class DmnEditor implements Editor {
 
   onViewChange(listener: () => void): void {
     this.modeler.on('views.changed', listener);
+  }
+
+  setValidationEnabled(enabled: boolean): void {
+    this.validationEnabled = enabled;
+    this.lintButton.hidden = !enabled;
+    if (enabled) {
+      this.lint();
+    } else {
+      this.issues = [];
+      this.renderList();
+      this.renderMarkers();
+    }
   }
 
   destroy(): void {
@@ -115,6 +132,9 @@ export class DmnEditor implements Editor {
   }
 
   private lint(): void {
+    if (!this.validationEnabled) {
+      return;
+    }
     this.issues = lintDmn(this.modeler.getDefinitions());
     const errors = this.issues.filter((i) => i.level === 'error').length;
     const warnings = this.issues.length - errors;

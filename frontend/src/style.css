@@ -93,6 +93,18 @@ button {
   border-color: var(--border);
 }
 
+.tool[aria-pressed='true'] {
+  background: var(--bg-active);
+  border-color: var(--border);
+  color: var(--accent);
+}
+
+@media (max-width: 1000px) {
+  .tool[data-tool='validation'] span {
+    display: none;
+  }
+}
+
 .tool:disabled {
   color: var(--text-muted);
   opacity: 0.45;
@@ -398,6 +410,10 @@ body.resizing {
 }
 .dms-select-options .option {
   white-space: nowrap;
+}
+
+.editor-bpmn .bjsl-button-inactive {
+  display: none;
 }
 
 /* Линтер DMN: счётчик внизу редактора, список проблем над ним, подсветка ячеек и маркеры решений */

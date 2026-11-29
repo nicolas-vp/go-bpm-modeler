@@ -10,6 +10,7 @@ import {
   FilePlus,
   FolderOpen,
   FoldHorizontal,
+  ListChecks,
   Palette,
   Redo2,
   RotateCw,
@@ -34,6 +35,7 @@ export interface ToolbarHandlers {
   newFile(kind: Kind): Promise<void> | void;
   save(): Promise<void> | void;
   reload(): Promise<void> | void;
+  toggleValidation(): void;
   /** Кнопка «AI-агент»: окно MCP-сервера */
   agent(): Promise<void> | void;
   error(err: unknown): void;
@@ -198,6 +200,7 @@ export class Toolbar {
       ),
       this.group(this.button('color', Palette, 'Цвет элемента', () => this.toggleColorMenu())),
       this.colorMenu,
+      this.group(this.button('validation', ListChecks, 'Валидация', call(handlers.toggleValidation), 'Валидация')),
       this.group(
         this.button('agent', Bot, 'AI-агент: MCP-сервер для Claude Code, Cursor и других', call(handlers.agent), 'AI-агент'),
         this.button('docs', BookOpen, DOCS_URL, () => openExternal(DOCS_URL), 'Документация'),
@@ -231,6 +234,13 @@ export class Toolbar {
 
   setSaveEnabled(enabled: boolean): void {
     this.buttons.get('save')!.disabled = !enabled;
+  }
+
+  setValidationEnabled(enabled: boolean): void {
+    const button = this.tool('validation');
+    button.setAttribute('aria-label', 'Валидация');
+    button.setAttribute('aria-pressed', String(enabled));
+    button.title = enabled ? 'Отключить валидацию' : 'Включить валидацию';
   }
 
   private attach(): void {

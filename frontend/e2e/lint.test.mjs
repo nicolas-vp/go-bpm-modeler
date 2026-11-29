@@ -50,7 +50,7 @@ ${flows.map(([id, s, t]) => `    <bpmndi:BPMNEdge id="${id}_di" bpmnElement="${i
 export default async function (dist) {
   const h = await open({
     dist,
-    files: { 'lint.bpmn': fixture },
+    files: { 'lint.bpmn': fixture, 'other.bpmn': fixture },
     index: { processes: [{ id: 'Lint', name: '', path: 'lint.bpmn' }], decisions: [], problems: {} },
     viewport: { width: 1500, height: 950 },
   });
@@ -59,12 +59,12 @@ export default async function (dist) {
   // Текст маркера элемента: сообщения bpmn-js-bpmnlint лежат в выпадающем списке внутри оверлея
   const issues = (id) =>
     page.evaluate((id) => {
-      const container = document.querySelector(`.djs-overlays[data-container-id="${id}"]`);
+      const container = document.querySelector(`.editor:not([hidden]) .djs-overlays[data-container-id="${id}"]`);
       return [...(container?.querySelectorAll('.bjsl-overlay') ?? [])].map((o) => o.textContent.replace(/\s+/g, ' ').trim()).join(' | ');
     }, id);
 
   try {
-    await page.locator('.file').click();
+    await page.locator('.file[title="lint.bpmn"]').click();
     await page.waitForSelector('.bjsl-button');
     await page.waitForTimeout(500);
 
@@ -95,6 +95,23 @@ export default async function (dist) {
     await fill('gobpm-job-type', 'notify');
     await page.waitForTimeout(500);
     check('линтер: исправление снимает маркер', (await issues('Svc')) === '', await issues('Svc'));
+
+    const validation = page.getByRole('button', { name: 'Валидация', exact: true });
+    const counter = page.locator('.editor:not([hidden]) .bjsl-button');
+    check('валидация включена по умолчанию', (await validation.getAttribute('aria-pressed')) === 'true');
+    await counter.click();
+    await counter.waitFor({ state: 'hidden' });
+    check('счётчик отключает валидацию и убирает маркеры', (await validation.getAttribute('aria-pressed')) === 'false' && (await issues('S1')) === '');
+
+    await page.locator('.file[title="other.bpmn"]').click();
+    await page.locator('.editor:not([hidden]) .djs-element[data-element-id="S1"]').waitFor();
+    check('новая вкладка наследует выключенную валидацию', !(await counter.isVisible()) && (await issues('S1')) === '');
+    await validation.click();
+    await counter.waitFor();
+    check('повторное включение проверяет текущую схему', (await issues('Svc')).includes('не задан тип задачи'));
+    await page.locator('.file[title="lint.bpmn"]').click();
+    await counter.waitFor();
+    check('валидация включается и на ранее открытой вкладке', (await issues('S1')).includes('несколько start event'));
   } catch (err) {
     check('исключение', false, err.message.split('\n')[0]);
   }
