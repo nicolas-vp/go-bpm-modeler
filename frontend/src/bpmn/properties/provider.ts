@@ -6,6 +6,7 @@ import { getBusinessObject, is } from 'bpmn-js/lib/util/ModelUtil';
 
 import { workspaceIndex } from '../../workspaceIndex';
 import { isAiTask } from '../aiTask';
+import { isLocalProcessElement, isLocalScope } from '../localProcess';
 import { getExtensionAttr, updateExtension } from './extensions';
 import { Accessor, checkbox, Entry, integerField, select, textArea, textField, withCurrent } from './fields';
 
@@ -116,13 +117,16 @@ function businessRuleTaskGroup(): PanelGroup {
   ]);
 }
 
-function callActivityGroup(): PanelGroup {
-  const processId = ext('gobpm:CalledElement', 'processId');
+function callActivityGroup(local = false): PanelGroup {
+  const processId: Accessor<string> = local ? {
+    get: (element) => getBusinessObject(element).get('calledElement'),
+    set: (element, injector, value) => injector.get('modeling').updateProperties(element, { calledElement: value }),
+  } : ext('gobpm:CalledElement', 'processId');
   const propagate = ext('gobpm:CalledElement', 'propagateAllChildVariables');
-  return group('gobpm-called-element', 'Вызываемый процесс', [
+  const entries = [
     select({
       id: 'gobpm-process-id',
-      label: 'Процесс',
+      label: local ? 'Локальный процесс (calledElement)' : 'Процесс',
       description: 'Из *.bpmn рабочей папки',
       accessor: processId,
       options: (element) =>
@@ -132,7 +136,9 @@ function callActivityGroup(): PanelGroup {
           'нет в рабочей папке',
         ),
     }),
-    checkbox({
+  ];
+  if (!local) {
+    entries.push(checkbox({
       id: 'gobpm-propagate-variables',
       label: 'Вернуть переменные дочернего процесса',
       accessor: {
@@ -141,9 +147,47 @@ function callActivityGroup(): PanelGroup {
         // true не пишем - это значение по умолчанию
         set: (element, injector, value) => propagate.set(element, injector, value ? undefined : false),
       },
-    }),
-  ]);
+    }));
+  }
+  return group('gobpm-called-element', 'Вызываемый процесс', entries);
 }
+
+function loopOf(element: any): any {
+  return getBusinessObject(element).get('loopCharacteristics');
+}
+
+function collectionsOf(element: any): any[] {
+  const collections = new Map<string, any>();
+  for (let scope = getBusinessObject(element).$parent; scope; scope = scope.$parent) {
+    for (const item of scope.get('flowElements') ?? []) {
+      if (is(item, 'bpmn:DataObject') && item.get('isCollection') && !collections.has(item.id)) {
+        collections.set(item.id, item);
+      }
+    }
+  }
+  return [...collections.values()];
+}
+
+const COLLECTION = select({
+  id: 'gobpm-loop-collection',
+  label: 'Коллекция (loopDataInputRef)',
+  description: 'Имя поля модели данных для последовательного перебора в локальном процессе pg-bpm',
+  accessor: {
+    get: (element) => loopOf(element).get('loopDataInputRef')?.id,
+    set: (element, injector, value) => {
+      const loop = loopOf(element);
+      const reference = collectionsOf(element).find((item) => item.id === value);
+      injector.get('commandStack').execute('element.updateModdleProperties', {
+        element, moddleElement: loop, properties: { loopDataInputRef: reference },
+      });
+    },
+  },
+  options: (element) => withCurrent(
+    collectionsOf(element).map((item) => ({ value: item.id, label: item.id })),
+    loopOf(element).get('loopDataInputRef')?.id,
+    'поле модели',
+  ),
+});
 
 function userTaskGroups(): PanelGroup[] {
   const hint = 'Через запятую; переменная - =name';
@@ -305,6 +349,61 @@ function conditionGroup(): PanelGroup {
   ]);
 }
 
+// --- связи сносок ---
+
+function isNoteAssociation(element: any): boolean {
+  return is(element, 'bpmn:Association') &&
+    (is(element.source, 'bpmn:TextAnnotation') || is(element.target, 'bpmn:TextAnnotation'));
+}
+
+function noteAssociationGroup(): PanelGroup {
+  return group('gobpm-note-association', 'Связь сноски', [
+    select({
+      id: 'gobpm-note-direction',
+      label: 'Направление стрелки',
+      accessor: {
+        get: (element) => {
+          const direction = getBusinessObject(element).get('associationDirection') ?? 'None';
+          return direction === 'One'
+            ? (is(element.target, 'bpmn:TextAnnotation') ? 'to-note' : 'from-note')
+            : direction;
+        },
+        set: (element, injector, value) => {
+          const oneWay = value === 'to-note' || value === 'from-note';
+          const associationDirection = oneWay ? 'One' : value;
+          const reverse = oneWay && (value === 'to-note') !== is(element.target, 'bpmn:TextAnnotation');
+          if (!reverse) {
+            injector.get('modeling').updateProperties(element, { associationDirection });
+            return;
+          }
+          injector.get('commandStack').execute('properties-panel.multi-command-executor', [
+            {
+              cmd: 'connection.reconnect',
+              context: {
+                connection: element,
+                newSource: element.target,
+                newTarget: element.source,
+                hints: { layoutConnection: false },
+              },
+            },
+            {
+              cmd: 'connection.updateWaypoints',
+              context: { connection: element, newWaypoints: [...element.waypoints].reverse() },
+            },
+            { cmd: 'element.updateProperties', context: { element, properties: { associationDirection } } },
+          ]);
+        },
+      },
+      options: () => [
+        { value: 'None', label: 'Без стрелки' },
+        { value: 'to-note', label: 'К сноске' },
+        { value: 'from-note', label: 'От сноски' },
+        { value: 'Both', label: 'В обе стороны' },
+      ],
+    }),
+  ]);
+}
+
 // --- провайдер ---
 
 // Группы и поля создаются один раз: компоненты полей должны быть одними и теми же функциями между отрисовками.
@@ -315,9 +414,11 @@ const GROUPS = {
   scriptTask: scriptTaskGroup(),
   businessRuleTask: businessRuleTaskGroup(),
   callActivity: callActivityGroup(),
+  localCallActivity: callActivityGroup(true),
   userTask: userTaskGroups(),
   timer: timerGroup(),
   condition: conditionGroup(),
+  noteAssociation: noteAssociationGroup(),
 };
 const CORRELATION_KEY = correlationKeyEntry();
 
@@ -332,7 +433,7 @@ function goBpmGroups(element: any): PanelGroup[] {
     return [GROUPS.businessRuleTask];
   }
   if (is(element, 'bpmn:CallActivity')) {
-    return [GROUPS.callActivity];
+    return [isLocalScope(getBusinessObject(element)) ? GROUPS.localCallActivity : GROUPS.callActivity];
   }
   if (is(element, 'bpmn:UserTask')) {
     return GROUPS.userTask;
@@ -342,6 +443,9 @@ function goBpmGroups(element: any): PanelGroup[] {
   }
   if (isGatewayFlow(element) && !isDefaultFlow(element)) {
     return [GROUPS.condition];
+  }
+  if (isNoteAssociation(element)) {
+    return [GROUPS.noteAssociation];
   }
   return [];
 }
@@ -361,6 +465,10 @@ export class GoBpmPropertiesProvider {
         g.entries = g.entries.filter((entry) => !HIDDEN_ENTRIES.has(entry.id));
         if (g.id === 'message' && messageOf(element)) {
           g.entries.push(CORRELATION_KEY);
+        }
+        if (g.id === 'multiInstance' &&
+          (isLocalProcessElement(getBusinessObject(element)) || loopOf(element)?.get('loopDataInputRef'))) {
+          g.entries.unshift(COLLECTION);
         }
       }
       // Свои группы - сразу после «Общее»

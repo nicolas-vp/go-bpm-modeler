@@ -89,6 +89,7 @@ export function describeElement(element: Shape): Record<string, unknown> {
       ? {
           type: 'multiInstance',
           sequential: !!loop.get('isSequential'),
+          loopDataInputRef: loop.get('loopDataInputRef')?.id,
           loopCardinality: body(loop.get('loopCardinality')),
           completionCondition: body(loop.get('completionCondition')),
         }

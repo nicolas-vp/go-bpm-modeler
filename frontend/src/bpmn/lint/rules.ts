@@ -5,6 +5,7 @@
 import { is } from 'bpmn-js/lib/util/ModelUtil';
 
 import { workspaceIndex } from '../../workspaceIndex';
+import { isCollectionName, isLocalProcessElement, isLocalScope } from '../localProcess';
 import { getExtension, getExtensionAttr } from '../properties/extensions';
 
 type Node = any;
@@ -186,6 +187,9 @@ export const boundaryEvents: Rule = () => ({
     if (!target || !definition) {
       return;
     }
+    if (is(definition, 'bpmn:ErrorEventDefinition') && isLocalScope(target)) {
+      return;
+    }
     if (!exactly(target, TIMER_TARGETS)) {
       reporter.report(node.id, `граничные события поддерживаются только у task, scriptTask, serviceTask и userTask, а ${typeName(target)} - нет`);
       return;
@@ -294,8 +298,17 @@ export const requiredProperties: Rule = () => ({
         reporter.report(node.id, 'business rule task с job worker (taskDefinition) не поддерживается');
       }
     }
-    if (is(node, 'bpmn:CallActivity') && blank(attr('gobpm:CalledElement', 'processId'))) {
-      reporter.report(node.id, 'не задан вызываемый процесс (processId)');
+    if (is(node, 'bpmn:CallActivity')) {
+      if (isLocalScope(node)) {
+        if (blank(node.get('calledElement'))) {
+          reporter.report(node.id, 'не задан вызываемый локальный процесс (calledElement)');
+        }
+        if (!node.get('loopCharacteristics')) {
+          reporter.report(node.id, 'локальный вызов требует последовательный multi-instance по коллекции');
+        }
+      } else if (blank(attr('gobpm:CalledElement', 'processId'))) {
+        reporter.report(node.id, 'не задан вызываемый процесс (processId)');
+      }
     }
     if (isMessageWaiter(node)) {
       const message = messageOf(node);
@@ -346,12 +359,32 @@ export const multiInstance: Rule = () => ({
     if (!is(node, 'bpmn:MultiInstanceLoopCharacteristics')) {
       return;
     }
-    const id = node.$parent.id;
+    const activity = node.$parent;
+    const id = activity.id;
     if (!node.get('isSequential')) {
       reporter.report(id, 'параллельный multi-instance не поддерживается, только последовательный');
     }
-    if (node.$attrs?.['camunda:collection'] || getExtension(node, 'zeebe:LoopCharacteristics') || node.get('loopDataInputRef')) {
+    const collection = node.get('loopDataInputRef');
+    const externalCollection = node.$attrs?.['camunda:collection'] || getExtension(node, 'zeebe:LoopCharacteristics');
+    if (isLocalProcessElement(activity)) {
+      if (activity.$type !== 'bpmn:Task' && !isLocalScope(activity)) {
+        reporter.report(id, 'локальный multi-instance по коллекции поддерживается у task, subProcess и callActivity');
+      }
+      if (!isCollectionName(collection?.id?.trim() ?? '')) {
+        reporter.report(id, 'в loopDataInputRef укажите имя экспортируемого поля модели, например PublicationPeople');
+      }
+      if (externalCollection || node.get('loopCardinality') || node.get('completionCondition') ||
+        node.get('loopDataOutputRef') || node.get('inputDataItem') || node.get('outputDataItem') ||
+        node.get('complexBehaviorDefinition').length || node.get('extensionElements')) {
+        reporter.report(id, 'в локальном multi-instance поддерживается только loopDataInputRef');
+      }
+      return;
+    }
+    if (externalCollection || collection) {
       reporter.report(id, 'multi-instance по коллекции не поддерживается, только число выполнений и условие завершения');
+      if (collection) {
+        return;
+      }
     }
     const cardinality = node.get('loopCardinality')?.get('body');
     const condition = node.get('completionCondition')?.get('body');
@@ -427,7 +460,7 @@ export const references: Rule = () => ({
       }
     }
     if (is(node, 'bpmn:CallActivity')) {
-      const processId = getExtensionAttr(node, 'gobpm:CalledElement', 'processId');
+      const processId = isLocalScope(node) ? node.get('calledElement') : getExtensionAttr(node, 'gobpm:CalledElement', 'processId');
       if (!blank(processId) && !index.processes.some((p) => p.id === processId)) {
         reporter.report(node.id, `процесс ${processId} не найден в *.bpmn рабочей папки`);
       }

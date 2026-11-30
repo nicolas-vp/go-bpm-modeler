@@ -6,6 +6,7 @@ import RuleProvider from 'diagram-js/lib/features/rules/RuleProvider';
 import { getBoundaryAttachment } from 'bpmn-js/lib/features/snapping/BpmnSnappingUtil';
 import { getBusinessObject, is } from 'bpmn-js/lib/util/ModelUtil';
 
+import { isLocalScope } from './localProcess';
 import { ERROR_TARGETS, exactly, FORKS, TIMER_TARGETS } from './lint/rules';
 
 // Выше BpmnRules (1000)
@@ -51,7 +52,7 @@ export function boundaryAllowed(kind: 'timer' | 'error' | 'other', host: Shape):
       // Таймер у элемента с циклом ограничивал бы весь цикл, а не одно выполнение
       return exactly(bo, TIMER_TARGETS) && !bo.get('loopCharacteristics');
     case 'error':
-      return exactly(bo, ERROR_TARGETS);
+      return exactly(bo, ERROR_TARGETS) || isLocalScope(bo);
     default:
       return false;
   }

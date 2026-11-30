@@ -41,7 +41,14 @@ export const INDEX = {
 };
 
 export default async function (dist) {
-  const h = await open({ dist, files: { 'order.bpmn': fixture }, index: INDEX, viewport: { width: 1500, height: 950 } });
+  const annotated = fixture
+    .replace('</bpmn:process>', `<bpmn:textAnnotation id="Note"><bpmn:text>Сноска</bpmn:text></bpmn:textAnnotation>
+    <bpmn:association id="NoteLink" sourceRef="Note" targetRef="Script" />
+  </bpmn:process>`)
+    .replace('</bpmndi:BPMNPlane>', `<bpmndi:BPMNShape id="Note_di" bpmnElement="Note"><dc:Bounds x="370" y="340" width="110" height="45" /></bpmndi:BPMNShape>
+    <bpmndi:BPMNEdge id="NoteLink_di" bpmnElement="NoteLink"><di:waypoint x="370" y="360" /><di:waypoint x="370" y="260" /></bpmndi:BPMNEdge>
+  </bpmndi:BPMNPlane>`);
+  const h = await open({ dist, files: { 'order.bpmn': annotated }, index: INDEX, viewport: { width: 1500, height: 950 } });
   const { page, check, select, selectFlow, groups, field, fill, openGroup } = h;
   const save = () => h.save('order.bpmn');
   try {
@@ -174,7 +181,36 @@ export default async function (dist) {
   await openGroup('Скрипт');
   check('отмена правки панели', (await field('gobpm-script-result-variable').inputValue()) === 'greeting');
 
-  await select('User');
+  // Направление пунктирной связи сноски
+  await selectFlow('NoteLink');
+  await openGroup('Связь сноски');
+  const direction = field('gobpm-note-direction');
+  const line = page.locator('.djs-element[data-element-id="NoteLink"] .djs-visual > path');
+  const markers = () => line.evaluate((path) => {
+    const { markerStart, markerEnd } = getComputedStyle(path);
+    return [markerStart !== 'none', markerEnd !== 'none'].join(',');
+  });
+  check('сноска: исходная связь без стрелок', (await direction.inputValue()) === 'None' && (await markers()) === 'false,false');
+  await direction.selectOption('from-note');
+  check('сноска: стрелка от сноски', (await direction.inputValue()) === 'from-note' && (await markers()) === 'false,true');
+  await direction.selectOption('to-note');
+  xml = await save();
+  const link = () => xml.match(/<bpmn:association id="NoteLink"[^>]*>/)?.[0] ?? '';
+  const edge = () => xml.match(/<bpmndi:BPMNEdge id="NoteLink_di"[\s\S]*?<\/bpmndi:BPMNEdge>/)?.[0] ?? '';
+  check('сноска: направление и порядок точек меняются в XML',
+    link().includes('associationDirection="One"') && link().includes('sourceRef="Script"') &&
+    link().includes('targetRef="Note"') && /y="260"[^]*y="360"/.test(edge()), link() + edge());
+  await page.click('[data-tool="undo"]');
+  xml = await save();
+  check('сноска: отмена возвращает направление и точки одним шагом',
+    link().includes('associationDirection="One"') && link().includes('sourceRef="Note"') &&
+    link().includes('targetRef="Script"') && /y="360"[^]*y="260"/.test(edge()), link() + edge());
+  await selectFlow('NoteLink');
+  await openGroup('Связь сноски');
+  await direction.selectOption('Both');
+  check('сноска: стрелки с двух сторон', (await markers()) === 'true,true');
+  await direction.selectOption('None');
+  check('сноска: стрелки можно убрать', (await markers()) === 'false,false');
   } catch (err) {
     check('исключение', false, err.message.split('\n')[0]);
   }
