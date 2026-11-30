@@ -1,10 +1,13 @@
 import DmnModeler from 'dmn-js/lib/Modeler';
+import Clipboard from 'diagram-js/lib/features/clipboard/Clipboard';
 
 import { Editor, Problem, Services, warningMessages } from '../editor';
 import translate from '../translate';
 import { describeDmn } from './describe';
 import { Issue, lintDmn } from './lint';
 import { DATA_TYPES, drdRestrictions } from './restrictions';
+
+const decisionTableClipboard = { clipboard: ['value', new Clipboard()] };
 
 export class DmnEditor implements Editor {
   readonly element: HTMLElement;
@@ -23,7 +26,7 @@ export class DmnEditor implements Editor {
     this.modeler = new DmnModeler({
       container: this.element,
       drd: { additionalModules: [translate, drdRestrictions] },
-      decisionTable: { additionalModules: [translate], dataTypes: DATA_TYPES },
+      decisionTable: { additionalModules: [translate, decisionTableClipboard], dataTypes: DATA_TYPES },
       literalExpression: { additionalModules: [translate] },
     });
 

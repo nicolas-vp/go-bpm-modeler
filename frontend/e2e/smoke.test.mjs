@@ -182,6 +182,21 @@ export default async function (dist) {
   await page.waitForFunction(() => document.querySelector('#status')?.textContent?.startsWith('Открыт refund.bpmn'));
   check('новый BPMN открыт без предупреждений', true);
 
+  // Буфер BPMN доступен из другой вкладки, включая вставку с клавиатуры сразу после переключения
+  const sourceTab = page.locator('.tab', { hasText: 'order.bpmn' });
+  await sourceTab.click();
+  await h.select('Notify');
+  await page.keyboard.press('Control+c');
+  await page.locator('.tab', { hasText: 'refund.bpmn' }).click();
+  check('между вкладками BPMN: кнопка вставки активна', !(await disabled('paste')));
+  await page.keyboard.press('Control+v');
+  await page.mouse.move(650, 550, { steps: 5 });
+  await page.mouse.click(650, 550);
+  const refund = await h.save('refund.bpmn');
+  check('между вкладками BPMN: вставка сохраняет задачу и расширения go-bpm',
+    refund.includes('name="Уведомить"') && refund.includes('type="notifyClient"') && refund.includes('resultVariable="category"'));
+  check('между вкладками BPMN: исходная вкладка осталась чистой', !(await sourceTab.evaluate((tab) => tab.classList.contains('tab-dirty'))));
+
   } catch (err) {
     check('исключение', false, err.message.split('\n')[0]);
   }

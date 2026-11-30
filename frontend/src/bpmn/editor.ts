@@ -1,5 +1,6 @@
 import BpmnModeler from 'bpmn-js/lib/Modeler';
 import { BpmnPropertiesPanelModule, BpmnPropertiesProviderModule } from 'bpmn-js-properties-panel';
+import Clipboard from 'diagram-js/lib/features/clipboard/Clipboard';
 
 import { Editor, Problem, Services, warningMessages } from '../editor';
 import { describeBpmn, describeElement } from './describe';
@@ -11,6 +12,8 @@ import modelingRules from './modelingRules';
 import properties from './properties';
 import restrictions from './restrictions';
 import translate from '../translate';
+
+const bpmnClipboard = { clipboard: ['value', new Clipboard()] };
 
 export class BpmnEditor implements Editor {
   readonly element: HTMLElement;
@@ -41,6 +44,7 @@ export class BpmnEditor implements Editor {
         decorations,
         linting,
         translate,
+        bpmnClipboard,
       ],
       linting: { active: validationEnabled, bpmnlint: lintConfig },
       moddleExtensions: { gobpm },

@@ -45,7 +45,7 @@ export const fixture = `<?xml version="1.0" encoding="UTF-8"?>
 </definitions>`;
 
 export default async function (dist) {
-  const h = await open({ dist, files: { 'rules.dmn': fixture }, viewport: { width: 1500, height: 950 } });
+  const h = await open({ dist, files: { 'rules.dmn': fixture, 'other.dmn': fixture }, viewport: { width: 1500, height: 950 } });
   const { page, check } = h;
   const button = () => page.locator('.editor:not([hidden]) .dmn-lint-button').innerText();
   const clickShape = async (id) => {
@@ -59,7 +59,7 @@ export default async function (dist) {
   };
 
   try {
-    await page.locator('.file').click();
+    await page.locator('.file[title="rules.dmn"]').click();
     await page.waitForSelector('.dmn-lint-button');
     await page.waitForTimeout(300);
 
@@ -143,6 +143,19 @@ export default async function (dist) {
     await page.locator('.dms-select-options .option', { hasText: 'First' }).first().click();
     await page.waitForTimeout(300);
     check('смена hit policy снимает ошибку', (await button()) === 'Ошибок: 5, предупреждений: 2', await button());
+
+    // Копирование правила между совместимыми таблицами в разных файлах
+    const activeEditor = page.locator('.editor:not([hidden])');
+    await activeEditor.locator('[data-element-id="Bad_c1"] [contenteditable]').click();
+    await page.keyboard.press('Control+c');
+    await page.locator('.file[title="other.dmn"]').click();
+    await activeEditor.locator('[data-container-id="Ok"] .dmn-icon-decision-table').click();
+    await activeEditor.locator('[data-element-id="Ok_c1"] [contenteditable]').click();
+    await page.keyboard.press('Control+v');
+    const other = await h.save('other.dmn');
+    const decision = other.match(/<decision id="Ok"[\s\S]*?<\/decision>/)?.[0] ?? '';
+    check('между вкладками DMN: в таблицу добавлено правило с выражениями',
+      decision.includes('date("2026-01-01")') && (decision.match(/<rule /g) ?? []).length === 2, decision);
   } catch (err) {
     check('исключение', false, err.message.split('\n')[0]);
   }

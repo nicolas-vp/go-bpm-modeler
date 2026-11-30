@@ -222,7 +222,9 @@ function activate(tab: Tab): void {
   }
   el.empty.hidden = true;
   // Пока вкладка была скрыта, ширину боковой панели могли изменить
-  tab.editor.services()?.get('canvas', false)?.resized();
+  const canvas = tab.editor.services()?.get('canvas', false);
+  canvas?.resized();
+  canvas?.focus();
   for (const item of el.fileList.querySelectorAll<HTMLElement>('.file')) {
     item.classList.toggle('file-active', item.title === tab.path);
   }
