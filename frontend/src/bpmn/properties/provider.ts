@@ -189,6 +189,25 @@ const COLLECTION = select({
   ),
 });
 
+const MULTI_INSTANCE_MODE = select({
+  id: 'gobpm-multi-instance-mode',
+  label: 'Порядок выполнения',
+  accessor: {
+    get: (element) => String(!!loopOf(element).get('isSequential')),
+    set: (element, injector, value) => {
+      injector.get('commandStack').execute('element.updateModdleProperties', {
+        element,
+        moddleElement: loopOf(element),
+        properties: { isSequential: value === 'true' },
+      });
+    },
+  },
+  options: () => [
+    { value: 'true', label: 'Последовательно' },
+    { value: 'false', label: 'Параллельно' },
+  ],
+});
+
 function userTaskGroups(): PanelGroup[] {
   const hint = 'Через запятую; переменная - =name';
   return [
@@ -466,9 +485,11 @@ export class GoBpmPropertiesProvider {
         if (g.id === 'message' && messageOf(element)) {
           g.entries.push(CORRELATION_KEY);
         }
-        if (g.id === 'multiInstance' &&
-          (isLocalProcessElement(getBusinessObject(element)) || loopOf(element)?.get('loopDataInputRef'))) {
-          g.entries.unshift(COLLECTION);
+        if (g.id === 'multiInstance') {
+          g.entries.unshift(MULTI_INSTANCE_MODE);
+          if (isLocalProcessElement(getBusinessObject(element)) || loopOf(element)?.get('loopDataInputRef')) {
+            g.entries.unshift(COLLECTION);
+          }
         }
       }
       // Свои группы - сразу после «Общее»

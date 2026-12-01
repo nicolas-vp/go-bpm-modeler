@@ -361,9 +361,6 @@ export const multiInstance: Rule = () => ({
     }
     const activity = node.$parent;
     const id = activity.id;
-    if (!node.get('isSequential')) {
-      reporter.report(id, 'параллельный multi-instance не поддерживается, только последовательный');
-    }
     const collection = node.get('loopDataInputRef');
     const externalCollection = node.$attrs?.['camunda:collection'] || getExtension(node, 'zeebe:LoopCharacteristics');
     if (isLocalProcessElement(activity)) {
