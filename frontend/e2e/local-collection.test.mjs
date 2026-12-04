@@ -43,11 +43,13 @@ export default async function (dist) {
     check('локальный вызов и его граничная ошибка проходят валидацию', result?.problems?.length === 0, JSON.stringify(result?.problems));
     check('MCP возвращает loopDataInputRef', result?.elements?.find((e) => e.id === 'PublishSource')?.loop?.loopDataInputRef === 'PublicationPeople');
 
-    await collection.selectOption('');
+    await collection.fill('');
+    await page.waitForTimeout(400);
     await page.waitForSelector('.bjsl-button-error');
     const missing = await mcp('describe', {});
     check('валидация требует коллекцию', missing.result?.problems?.some((p) => p.id === 'PublishSource' && p.message.includes('loopDataInputRef')));
-    await collection.selectOption('OtherPeople');
+    await collection.fill('OtherPeople');
+    await page.waitForTimeout(400);
     const xml = await h.save('sync.bpmn');
     check('выбор коллекции сохраняется в стандартном BPMN XML',
       /<(?:\w+:)?loopDataInputRef>OtherPeople<\//.test(xml) &&
