@@ -27,6 +27,8 @@ interface AppBindings {
   ReadFile(path: string): Promise<string>;
   WriteFile(path: string, content: string): Promise<void>;
   CreateFile(path: string, content: string): Promise<void>;
+  RenameFile(oldPath: string, newPath: string): Promise<void>;
+  DeleteFile(path: string): Promise<void>;
   Index(): Promise<WorkspaceIndex>;
   SetDirty(dirty: boolean): Promise<void>;
   Confirm(title: string, message: string): Promise<boolean>;
@@ -95,6 +97,8 @@ export const backend = {
   readFile: (path: string) => app().ReadFile(path),
   writeFile: (path: string, content: string) => app().WriteFile(path, content),
   createFile: (path: string, content: string) => app().CreateFile(path, content),
+  renameFile: (oldPath: string, newPath: string) => app().RenameFile(oldPath, newPath),
+  deleteFile: (path: string) => app().DeleteFile(path),
   index: () => app().Index(),
   setDirty: (dirty: boolean) => app().SetDirty(dirty),
   confirm: (title: string, message: string) => app().Confirm(title, message),

@@ -225,12 +225,55 @@ body.resizing {
 }
 
 .file {
-  padding: 4px 8px 4px 28px;
-  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 28px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   position: relative;
+}
+
+.file-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.file-actions {
+  display: flex;
+  opacity: 0;
+}
+
+.file:hover .file-actions,
+.file:focus-within .file-actions {
+  opacity: 1;
+}
+
+.file-action {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.file-action:hover {
+  background: var(--bg-active);
+  color: var(--text);
+}
+
+.file-rename-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 2px 4px;
 }
 
 .file::before {

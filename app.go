@@ -150,6 +150,24 @@ func (a *App) CreateFile(path, content string) error {
 	return workspace.Create(root, path, content)
 }
 
+// RenameFile переименовывает файл рабочей папки.
+func (a *App) RenameFile(oldPath, newPath string) error {
+	root, err := a.requireRoot()
+	if err != nil {
+		return err
+	}
+	return workspace.Rename(root, oldPath, newPath)
+}
+
+// DeleteFile удаляет файл рабочей папки.
+func (a *App) DeleteFile(path string) error {
+	root, err := a.requireRoot()
+	if err != nil {
+		return err
+	}
+	return workspace.Delete(root, path)
+}
+
 // Index возвращает id процессов и решений рабочей папки
 func (a *App) Index() (workspace.Index, error) {
 	root, err := a.requireRoot()

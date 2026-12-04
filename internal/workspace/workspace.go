@@ -185,6 +185,57 @@ func Create(root, rel, content string) error {
 	return Write(root, rel, content)
 }
 
+// Rename перемещает BPMN/DMN файл внутри рабочей папки и не перезаписывает существующий файл.
+func Rename(root, oldRel, newRel string) error {
+	oldPath, err := Resolve(root, oldRel)
+	if err != nil {
+		return err
+	}
+	newPath, err := Resolve(root, newRel)
+	if err != nil {
+		return err
+	}
+	if oldRel == newRel {
+		return nil
+	}
+	if _, ok := KindOf(oldRel); !ok {
+		return fmt.Errorf("неподдерживаемый тип файла: %q", oldRel)
+	}
+	if oldInfo, err := os.Lstat(oldPath); err != nil {
+		return err
+	} else if !oldInfo.Mode().IsRegular() {
+		return fmt.Errorf("не обычный файл: %q", oldRel)
+	}
+	if _, err := os.Lstat(newPath); err == nil {
+		return fmt.Errorf("файл уже существует: %q", newRel)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
+		return err
+	}
+	return os.Rename(oldPath, newPath)
+}
+
+// Delete удаляет BPMN/DMN файл рабочей папки.
+func Delete(root, rel string) error {
+	path, err := Resolve(root, rel)
+	if err != nil {
+		return err
+	}
+	if _, ok := KindOf(rel); !ok {
+		return fmt.Errorf("неподдерживаемый тип файла: %q", rel)
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("не обычный файл: %q", rel)
+	}
+	return os.Remove(path)
+}
+
 // definitions - то из BPMN и DMN, что нужно индексу. Элементы сопоставляются по локальному имени
 type definitions struct {
 	Processes []struct {

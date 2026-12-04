@@ -82,11 +82,108 @@ async function refreshFiles(): Promise<void> {
 function fileItem(file: WorkspaceFile): HTMLLIElement {
   const item = document.createElement('li');
   item.className = `file file-${file.kind}`;
-  item.textContent = file.path;
   item.title = file.path;
   item.classList.toggle('file-active', active?.path === file.path);
-  item.addEventListener('click', () => openFile(file.path).catch((err) => status(errorText(err), true)));
+  const name = document.createElement('span');
+  name.className = 'file-name';
+  name.textContent = file.path;
+  name.addEventListener('click', () => openFile(file.path).catch((err) => status(errorText(err), true)));
+  const actions = document.createElement('span');
+  actions.className = 'file-actions';
+  const rename = document.createElement('button');
+  rename.type = 'button';
+  rename.className = 'file-action';
+  rename.title = 'Переименовать';
+  rename.setAttribute('aria-label', `Переименовать ${file.path}`);
+  rename.textContent = '✎';
+  rename.addEventListener('click', () => renameFile(file));
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'file-action';
+  remove.title = 'Удалить';
+  remove.setAttribute('aria-label', `Удалить ${file.path}`);
+  remove.textContent = '×';
+  remove.addEventListener('click', () => deleteFile(file).catch((err) => status(errorText(err), true)));
+  actions.append(rename, remove);
+  item.append(name, actions);
   return item;
+}
+
+function renameFile(file: WorkspaceFile): void {
+  const item = [...el.fileList.querySelectorAll<HTMLElement>('.file')].find((node) => node.title === file.path);
+  if (!item) {
+    return;
+  }
+  const name = item.querySelector<HTMLElement>('.file-name');
+  if (!name) {
+    return;
+  }
+  const input = document.createElement('input');
+  input.className = 'file-rename-input';
+  input.value = file.path;
+  name.replaceWith(input);
+  input.focus();
+  input.select();
+  let finished = false;
+  const finish = async (save: boolean) => {
+    if (finished) {
+      return;
+    }
+    finished = true;
+    if (!save) {
+      await refreshFiles();
+      return;
+    }
+    const nextPath = input.value.trim().replace(/\\/g, '/');
+    if (!nextPath || nextPath === file.path) {
+      await refreshFiles();
+      return;
+    }
+    const extension = `.${file.kind}`;
+    const normalizedPath = nextPath.toLowerCase().endsWith(extension) ? nextPath : nextPath + extension;
+    try {
+      await backend.renameFile(file.path, normalizedPath);
+      const tab = tabs.get(file.path);
+      if (tab) {
+        tabs.delete(file.path);
+        tab.path = normalizedPath;
+        const title = tab.button.querySelector<HTMLElement>('.tab-title')!;
+        title.textContent = baseName(normalizedPath);
+        title.title = normalizedPath;
+        tabs.set(normalizedPath, tab);
+      }
+      await refreshFiles();
+      status(`Переименован ${normalizedPath}`);
+    } catch (err) {
+      status(errorText(err), true);
+      await refreshFiles();
+    }
+  };
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void finish(true);
+    } else if (event.key === 'Escape') {
+      void finish(false);
+    }
+  });
+  input.addEventListener('blur', () => void finish(false));
+}
+
+async function deleteFile(file: WorkspaceFile): Promise<void> {
+  const tab = tabs.get(file.path);
+  const message = tab?.dirty
+    ? `Удалить ${file.path}? Несохранённые изменения будут потеряны.`
+    : `Удалить ${file.path}?`;
+  if (!(await backend.confirm('Удаление файла', message))) {
+    return;
+  }
+  await backend.deleteFile(file.path);
+  if (tab) {
+    closeTab(tab);
+  }
+  await refreshFiles();
+  status(`Удалён ${file.path}`);
 }
 
 async function chooseWorkspace(): Promise<void> {
