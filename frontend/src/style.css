@@ -137,6 +137,38 @@ button {
   transform: scale(1.1);
 }
 
+.gobpm-button-group-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gobpm-button-group {
+  display: flex;
+  gap: 4px;
+}
+
+.gobpm-button-option {
+  flex: 1;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg);
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.gobpm-button-option[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--bg-active);
+  color: var(--accent);
+}
+
+.gobpm-button-option:hover {
+  background: var(--bg-hover);
+}
+
 /* «По умолчанию» - перечёркнутый квадрат */
 .color-swatch-default {
   background: linear-gradient(to top right, transparent 45%, var(--error) 45% 55%, transparent 55%) !important;

@@ -133,6 +133,28 @@ export function checkbox(spec: Common & { accessor: Accessor<boolean> }): Entry 
   };
 }
 
+export function buttonGroup(spec: Common & { accessor: Accessor<string>; options: Option[] }): Entry {
+  return {
+    id: spec.id,
+    isEdited: (node) => !!spec.accessor.get(node),
+    component: ({ element }) => {
+      const injector = useService('injector');
+      const value = spec.accessor.get(element);
+      return h('div', { class: 'bio-properties-panel-entry gobpm-button-group-entry' },
+        h('label', { class: 'bio-properties-panel-label', id: `${spec.id}-label` }, spec.label),
+        h('div', { class: 'gobpm-button-group', role: 'group', 'aria-labelledby': `${spec.id}-label` },
+          ...spec.options.map((option) => h('button', {
+            type: 'button',
+            class: 'gobpm-button-option',
+            'aria-pressed': String(value === option.value),
+            onClick: () => spec.accessor.set(element, injector, option.value),
+          }, option.label)),
+        ),
+      );
+    },
+  };
+}
+
 /**
  * Варианты выбора: пустой вариант, известные значения и текущее значение, если его нет среди известных (например,
  * решение из файла вне рабочей папки) - иначе select показал бы пустоту

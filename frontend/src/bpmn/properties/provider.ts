@@ -8,7 +8,7 @@ import { workspaceIndex } from '../../workspaceIndex';
 import { isAiTask } from '../aiTask';
 import { isLocalProcessElement, isLocalScope } from '../localProcess';
 import { getExtensionAttr, updateExtension } from './extensions';
-import { Accessor, checkbox, Entry, integerField, select, textArea, textField, withCurrent } from './fields';
+import { Accessor, buttonGroup, checkbox, Entry, integerField, select, textArea, textField, withCurrent } from './fields';
 
 // Стандартные группы для элементов, которых нет в go-bpm; timer заменяется своим
 const HIDDEN_GROUPS = new Set(['compensation', 'link', 'signal', 'escalation', 'adHocCompletion', 'timer']);
@@ -168,28 +168,26 @@ function collectionsOf(element: any): any[] {
   return [...collections.values()];
 }
 
-const COLLECTION = select({
+const COLLECTION = textField({
   id: 'gobpm-loop-collection',
-  label: 'Коллекция (loopDataInputRef)',
-  description: 'Имя поля модели данных для последовательного перебора в локальном процессе pg-bpm',
+  label: 'Имя коллекции',
+  description: 'Поле модели данных, которое содержит коллекцию, например ScanningWorkItems',
   accessor: {
     get: (element) => loopOf(element).get('loopDataInputRef')?.id,
     set: (element, injector, value) => {
       const loop = loopOf(element);
-      const reference = collectionsOf(element).find((item) => item.id === value);
+      const reference = value
+        ? collectionsOf(element).find((item) => item.id === value) ??
+          injector.get('moddle').create('bpmn:DataObject', { id: value })
+        : undefined;
       injector.get('commandStack').execute('element.updateModdleProperties', {
         element, moddleElement: loop, properties: { loopDataInputRef: reference },
       });
     },
   },
-  options: (element) => withCurrent(
-    collectionsOf(element).map((item) => ({ value: item.id, label: item.id })),
-    loopOf(element).get('loopDataInputRef')?.id,
-    'поле модели',
-  ),
 });
 
-const MULTI_INSTANCE_MODE = select({
+const MULTI_INSTANCE_MODE = buttonGroup({
   id: 'gobpm-multi-instance-mode',
   label: 'Порядок выполнения',
   accessor: {
@@ -202,7 +200,7 @@ const MULTI_INSTANCE_MODE = select({
       });
     },
   },
-  options: () => [
+  options: [
     { value: 'true', label: 'Последовательно' },
     { value: 'false', label: 'Параллельно' },
   ],
